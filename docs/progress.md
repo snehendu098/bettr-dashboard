@@ -9,6 +9,8 @@ Deadline: January 25, 2027, 5 PM PT. Feature freeze: January 20.
 - [x] Tools, evidence checks, structured result, live view
 - [x] Six scenarios with separate insurer answers
 - [x] Terminal simulator
+- [x] Recovery workflow: approval, write-back, follow-up calls with memory, verified payment
+- [x] Simulated hospital billing system with signed webhooks
 
 ## Not yet proven
 
@@ -19,6 +21,5 @@ Deadline: January 25, 2027, 5 PM PT. Feature freeze: January 20.
 
 - [ ] Evals against simulated representatives
 - [ ] Inbound number for judges
-- [ ] Temporal recovery workflow, mock hospital system, write-back
 - [ ] Deployment to EC2
 - [ ] Landing page, dashboard, claims, action center, campaigns

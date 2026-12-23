@@ -12,13 +12,13 @@ Needs Docker, Go 1.26+, [uv](https://docs.astral.sh/uv/) and [Bun](https://bun.s
 
 ```bash
 cd main
-cp .env.example .env   # fill in AGENT_SECRET, HASH_KEY and LLM_API_KEY
+cp .env.example .env   # fill in AGENT_SECRET, HASH_KEY, RCM_SECRET and LLM_API_KEY
 make db
 (cd client && bun install)
 ```
 
-Then run each of these in its own terminal: `make server`, `make payer`, `make agent`, `make client`.
-Open http://localhost:3000/demo.
+Then run each of these in its own terminal: `make server`, `make rcm`, `make payer`, `make agent`, `make client`.
+Open http://localhost:3000/demo. Workflows are visible at http://localhost:8233.
 
 ### Without a phone
 
@@ -40,5 +40,5 @@ server (port 8080). Fill in the live section of `.env` and set `TWILIO_MODE=live
 ```bash
 cd main
 make check test
-make db e2e     # real server, agent and database; model and phone are stubbed
+make db e2e     # real services and databases; model and phone are stubbed
 ```
