@@ -14,6 +14,7 @@ export type PayerCase = {
   reason: string
   facts: [string, string][]
   twist: string
+  follow_up: string
 }
 
 export type Finding = {
@@ -39,6 +40,8 @@ export type Investigation = {
   id: string
   status: CallStatus
   scenario_id: string
+  case_id: string
+  attempt: number
   phone_last4: string
   claim: {
     claim_number: string
@@ -51,6 +54,42 @@ export type Investigation = {
     paid_cents: number
     known_issue: string
   }
+}
+
+export type CaseState =
+  | "queued"
+  | "calling"
+  | "awaiting_review"
+  | "follow_up_scheduled"
+  | "resolved"
+  | "escalated"
+  | "failed"
+  | "cancelled"
+
+export type RecoveryCase = {
+  id: string
+  state: CaseState
+  detail: string
+  follow_up_at: string | null
+  hospital_claim_id: string
+  review: { action: string; status: "open" | "approved" | "rejected" } | null
+  calls: {
+    id: string
+    attempt: number
+    status: CallStatus
+    written_back: boolean
+  }[]
+  timeline: { state: CaseState; detail: string; at: string }[]
+}
+
+export type HospitalClaim = {
+  claim: {
+    status: string
+    billed_cents: number
+    expected_cents: number
+    paid_cents: number
+  }
+  notes: { at: string; result: Result }[]
 }
 
 export type CallEvent = { id: number; at: string } & (

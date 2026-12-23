@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
+import { CasePanel } from "@/components/demo/case-panel"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
@@ -140,10 +141,12 @@ export function LiveCall({ id }: { id: string }) {
           </p>
           <h1 className="mt-1 text-2xl font-medium tracking-tight">
             Claim {claim.claim_number}
+            {investigation.attempt > 1 &&
+              ` · follow-up call ${investigation.attempt - 1}`}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {claim.hospital} · {claim.procedure} ·{" "}
-            {usd(claim.billed_cents - claim.paid_cents)} outstanding
+            {claim.hospital} · {claim.procedure} · {usd(claim.billed_cents)}{" "}
+            billed
           </p>
         </div>
         {!live && (
@@ -165,9 +168,16 @@ export function LiveCall({ id }: { id: string }) {
         </Alert>
       )}
       {call.result && <Outcome result={call.result} />}
+      {!live && (
+        <CasePanel caseId={investigation.case_id} investigationId={id} />
+      )}
 
       <div className="mt-6 grid items-start gap-4 lg:grid-cols-[19rem_1fr_19rem]">
-        <YourSide card={card} error={error} />
+        <YourSide
+          card={card}
+          error={error}
+          followUp={investigation.attempt > 1}
+        />
         <Transcript lines={call.lines} live={live} />
         <div className="grid gap-4">
           <Findings findings={call.findings} />
@@ -178,7 +188,15 @@ export function LiveCall({ id }: { id: string }) {
   )
 }
 
-function YourSide({ card, error }: { card?: PayerCase; error: string }) {
+function YourSide({
+  card,
+  error,
+  followUp,
+}: {
+  card?: PayerCase
+  error: string
+  followUp: boolean
+}) {
   return (
     <Card>
       <CardHeader>
@@ -191,7 +209,13 @@ function YourSide({ card, error }: { card?: PayerCase; error: string }) {
         {!card && (error || <Skeleton className="h-48" />)}
         {card && (
           <dl className="grid gap-3">
-            <Row name="Status" value={card.status} />
+            {followUp && (
+              <Row name="New since the last call" value={card.follow_up} />
+            )}
+            <Row
+              name={followUp ? "Status last time" : "Status"}
+              value={card.status}
+            />
             <Row name="Real reason" value={card.reason} />
             {card.facts.map(([name, value]) => (
               <Row key={name} name={name} value={value} />

@@ -139,8 +139,8 @@ export function StartCall() {
             onChange={(e) => setPhone(e.target.value)}
           />
           <p id="phone-help" className="text-xs text-muted-foreground">
-            US, Canada or India, with country code. We keep only a scrambled
-            copy and the last four digits.
+            US, Canada or India, with country code. We erase the full number
+            when your claim closes, within 24 hours at most.
           </p>
         </div>
         <Label className="items-start leading-snug font-normal">
@@ -149,9 +149,9 @@ export function StartCall() {
             onCheckedChange={setConsent}
             className="mt-0.5"
           />
-          I agree to get one text code and one automated call from an AI voice
-          at this number. The conversation is transcribed and shown on the next
-          page.
+          I agree to get one text code and an automated call from an AI voice at
+          this number, plus any follow-up call I ask for. The conversation is
+          transcribed and shown on the next page.
         </Label>
         {codeSent && (
           <div className="grid gap-2">

@@ -18,7 +18,7 @@ export default async function CallPage({
     <>
       <SiteHeader />
       <main className="mx-auto w-full max-w-6xl px-6 pt-6 pb-24">
-        <LiveCall id={id} />
+        <LiveCall key={id} id={id} />
       </main>
     </>
   )

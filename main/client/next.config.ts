@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
       source: "/payer/:path*",
       destination: `${process.env.PAYER_URL ?? "http://localhost:8082"}/payer/:path*`,
     },
+    {
+      source: "/rcm/:path*",
+      destination: `${process.env.RCM_URL ?? "http://localhost:8081"}/rcm/:path*`,
+    },
   ],
 }
 
