@@ -21,6 +21,7 @@ type Case struct {
 	Reason      string      `json:"reason"`
 	Facts       [][2]string `json:"facts"`
 	Twist       string      `json:"twist"`
+	FollowUp    string      `json:"follow_up"` // the answer once the hospital has acted
 }
 
 func Handler() (http.Handler, error) {

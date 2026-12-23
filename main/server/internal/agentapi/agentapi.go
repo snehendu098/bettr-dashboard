@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"regexp"
 	"slices"
 	"time"
 
@@ -18,8 +17,6 @@ import (
 
 // Event kinds the agent may write. The server emits all others.
 var agentKinds = []string{"transcript", "interrupt", "silence", "metric", "agent_error"}
-
-var uuid = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 type handler struct {
 	s *calls.Store
@@ -34,7 +31,7 @@ func Routes(mux *http.ServeMux, s *calls.Store, secret string) {
 				platform.Fail(w, http.StatusUnauthorized, "unauthorized", "Unauthorized.")
 				return
 			}
-			if id := r.PathValue("id"); id != "" && !uuid.MatchString(id) {
+			if id := r.PathValue("id"); id != "" && !platform.IsUUID(id) {
 				reply(w, r, nil, calls.ErrNotFound)
 				return
 			}

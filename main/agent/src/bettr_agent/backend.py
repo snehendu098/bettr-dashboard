@@ -22,6 +22,7 @@ class CallContext(BaseModel):
     claim_number: str
     known_issue: str
     greeting: str
+    previous: list[dict[str, Any]] = []
     history: list[Line]
 
 

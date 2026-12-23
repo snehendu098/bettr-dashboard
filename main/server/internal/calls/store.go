@@ -26,6 +26,8 @@ var (
 type Store struct {
 	DB  *pgxpool.Pool
 	key []byte
+	// OnClosed runs after a call reaches a final status. It may run twice.
+	OnClosed func(ctx context.Context, investigationID string)
 
 	mu   sync.Mutex
 	subs map[string]map[chan struct{}]struct{}
@@ -181,7 +183,9 @@ type Session struct {
 	ClaimNumber     string `json:"claim_number"`
 	KnownIssue      string `json:"known_issue"`
 	Greeting        string `json:"greeting"`
-	History         []Line `json:"history"`
+	// Previous holds the results of earlier calls on this case, oldest first.
+	Previous json.RawMessage `json:"previous"`
+	History  []Line          `json:"history"`
 }
 
 // Connect ties a call to its investigation. Twilio repeats the token when it
@@ -208,13 +212,19 @@ func (s *Store) Connect(ctx context.Context, token, callSID string) (Session, er
 		if tag.RowsAffected() == 0 {
 			return nil, ErrNotFound
 		}
-		err = tx.QueryRow(ctx, `SELECT o.name, c.payer_name, c.claim_number, c.known_issue
+		var attempt int
+		err = tx.QueryRow(ctx, `SELECT o.name, c.payer_name, c.claim_number, c.known_issue, i.attempt,
+			(SELECT COALESCE(jsonb_agg(jsonb_build_object('called_on', p.started_at::date, 'summary', p.result->'summary',
+				'findings', p.result->'findings', 'next_action', p.result->'next_action',
+				'approved_by_hospital', r.status = 'approved') ORDER BY p.attempt), '[]')
+			 FROM investigations p LEFT JOIN review_tasks r ON r.investigation_id = p.id
+			 WHERE p.case_id = i.case_id AND p.attempt < i.attempt AND p.status = 'completed')
 			FROM investigations i JOIN claims c ON c.id = i.claim_id JOIN orgs o ON o.id = i.org_id
-			WHERE i.id = $1`, out.InvestigationID).Scan(&out.Hospital, &out.Payer, &out.ClaimNumber, &out.KnownIssue)
+			WHERE i.id = $1`, out.InvestigationID).Scan(&out.Hospital, &out.Payer, &out.ClaimNumber, &out.KnownIssue, &attempt, &out.Previous)
 		if err != nil {
 			return nil, err
 		}
-		out.Greeting = Greeting(out.Hospital)
+		out.Greeting = Greeting(out.Hospital, attempt > 1)
 		if out.History, err = transcript(ctx, tx, out.InvestigationID); err != nil {
 			return nil, err
 		}
@@ -226,7 +236,11 @@ func (s *Store) Connect(ctx context.Context, token, callSID string) (Session, er
 	return out, err
 }
 
-func Greeting(hospital string) string {
+func Greeting(hospital string, followUp bool) string {
+	if followUp {
+		return "Hi, this is an automated assistant calling back on behalf of " + hospital +
+			" about a claim we discussed earlier. Who am I speaking with?"
+	}
 	return "Hi, this is an automated assistant calling on behalf of " + hospital +
 		" about an outstanding claim. Who am I speaking with?"
 }
@@ -277,7 +291,7 @@ type Result struct {
 
 // Complete closes the investigation once. Later calls change nothing.
 func (s *Store) Complete(ctx context.Context, id string, w Wrapup) error {
-	return s.change(ctx, id, func(tx pgx.Tx, status string) ([]Event, error) {
+	return s.closing(ctx, id, s.change(ctx, id, func(tx pgx.Tx, status string) ([]Event, error) {
 		if !active(status) {
 			return nil, nil
 		}
@@ -333,18 +347,25 @@ func (s *Store) Complete(ctx context.Context, id string, w Wrapup) error {
 			return nil, err
 		}
 		return append(evs, NewEvent("result", res), statusEvent(next)), nil
-	})
+	}))
+}
+
+func (s *Store) closing(ctx context.Context, id string, err error) error {
+	if err == nil && s.OnClosed != nil {
+		s.OnClosed(ctx, id)
+	}
+	return err
 }
 
 // Close ends a call that never reached a conversation.
 func (s *Store) Close(ctx context.Context, id, status, reason string) error {
-	return s.change(ctx, id, func(tx pgx.Tx, cur string) ([]Event, error) {
+	return s.closing(ctx, id, s.change(ctx, id, func(tx pgx.Tx, cur string) ([]Event, error) {
 		if !active(cur) {
 			return nil, nil
 		}
 		_, err := tx.Exec(ctx, `UPDATE investigations SET status = $2, error = $3, ended_at = now() WHERE id = $1`, id, status, reason)
 		return []Event{NewEvent("status", map[string]string{"status": status, "reason": reason})}, err
-	})
+	}))
 }
 
 // Sweep frees slots held by calls that went silent and drops expired demos.
@@ -365,6 +386,9 @@ func (s *Store) Sweep(ctx context.Context, maxCall, retention time.Duration) err
 	}
 	old := time.Now().Add(-retention)
 	if _, err := s.DB.Exec(ctx, `DELETE FROM claims WHERE is_demo AND created_at < $1`, old); err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(ctx, `DELETE FROM webhook_receipts WHERE received_at < now() - interval '30 days'`); err != nil {
 		return err
 	}
 	_, err = s.DB.Exec(ctx, `DELETE FROM otp_requests WHERE created_at < now() - interval '2 days'`)

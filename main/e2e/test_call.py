@@ -59,6 +59,9 @@ async def completions(req: Request):
     text, tool = "Thanks. What else?", None
     if last["role"] == "tool":
         text = f"Result was {last['content']}"
+    elif "notes" in last["content"]:
+        notes = "Operative report" in body["messages"][0]["content"]
+        text = "I have notes." if notes else "No notes."
     elif "date of birth" in last["content"]:
         tool = ("get_patient_verification_details", {})
     elif "operative report" in last["content"]:
@@ -91,8 +94,10 @@ class Stack:
         self.db = f"e2e_{os.getpid()}"
         with psycopg.connect(ADMIN, autocommit=True) as c:
             c.execute(f"CREATE DATABASE {self.db}")
+            c.execute(f"CREATE DATABASE {self.db}_rcm")
         self.dsn = ADMIN.rsplit("/", 1)[0] + "/" + self.db
-        api, agent, llm = free_port(), free_port(), free_port()
+        api, agent, llm, rcm = free_port(), free_port(), free_port(), free_port()
+        self.rcm = httpx.Client(base_url=f"http://127.0.0.1:{rcm}", timeout=10)
         self.api = httpx.Client(base_url=f"http://127.0.0.1:{api}", timeout=10)
         self.relay = f"ws://127.0.0.1:{agent}/relay"
         self.log = tmp / "server.log"
@@ -104,18 +109,33 @@ class Stack:
             "DEMO_MAX_CALLS_PER_IP_HOUR": "50", "DEMO_MAX_ACTIVE_CALLS": "2",
             "BACKEND_URL": f"http://127.0.0.1:{api}", "LLM_API_KEY": "x",
             "LLM_BASE_URL": f"http://127.0.0.1:{llm}", "RECONNECT_GRACE_SECONDS": "1",
+            "RCM_URL": f"http://127.0.0.1:{rcm}", "RCM_SECRET": SECRET,
+            "RCM_ADDR": f"127.0.0.1:{rcm}",
+            "RCM_DATABASE_URL": self.dsn + "_rcm",
+            "RCM_WEBHOOK_URL": f"http://127.0.0.1:{api}/hooks/rcm",
+            "TEMPORAL_ADDRESS": os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"),
+            "TEMPORAL_TASK_QUEUE": self.db,
         }  # fmt: skip
-        binary = tmp / "bettr"
-        subprocess.run(
-            ["go", "build", "-o", binary, "./cmd/bettr"], cwd=ROOT / "server", check=True
-        )
+        build = ["go", "build", "-o", f"{tmp}/", "./cmd/bettr", "./cmd/rcm"]
+        subprocess.run(build, cwd=ROOT / "server", check=True)
+        self._env, self._binary = env, tmp / "bettr"
         cmd = ["uvicorn", "bettr_agent.main:app", "--port", str(agent)]
         self._procs = [
-            subprocess.Popen([binary], env=env, stderr=self.log.open("w")),
+            self._server(),
+            subprocess.Popen([tmp / "rcm"], env=env, stderr=(tmp / "rcm.log").open("w")),
             subprocess.Popen(cmd, env=env, stderr=(tmp / "agent.log").open("w")),
         ]
-        self._wait(f"http://127.0.0.1:{api}/healthz")
-        self._wait(f"http://127.0.0.1:{agent}/healthz")
+        for port in (api, agent, rcm):
+            self._wait(f"http://127.0.0.1:{port}/healthz")
+
+    def _server(self):
+        return subprocess.Popen([self._binary], env=self._env, stderr=self.log.open("a"))
+
+    def crash_server(self):
+        self._procs[0].kill()
+        self._procs[0].wait(15)
+        self._procs[0] = self._server()
+        self._wait(f"{self.api.base_url}/healthz")
 
     def _wait(self, url):
         for _ in range(100):
@@ -136,11 +156,28 @@ class Stack:
         }
         return self.api.post("/api/demo/calls", json=body | over)
 
-    def call(self, phone):
-        r = self.start(phone)
+    def tokens(self):
+        return re.findall(r'"simulator_token":"([^"]+)"', self.log.read_text())
+
+    def call(self, phone=None, case=None):
+        before = len(self.tokens())
+        r = self.api.post(f"/api/cases/{case}/calls") if case else self.start(phone)
         assert r.status_code == 201, r.text
-        tokens = re.findall(r'"simulator_token":"([^"]+)"', self.log.read_text())
-        return r.json()["investigation_id"], tokens[-1]
+        for _ in range(100):  # the workflow dials in the background
+            if len(tokens := self.tokens()) > before:
+                return r.json()["investigation_id"], tokens[-1]
+            time.sleep(0.1)
+        raise AssertionError(f"never dialed: {self.log.read_text()}")
+
+    def case(self, id):
+        return self.api.get(f"/api/cases/{id}").json()
+
+    async def reaches(self, case, state):
+        for _ in range(150):
+            if (got := self.case(case))["state"] == state:
+                return got
+            await asyncio.sleep(0.1)
+        raise AssertionError(f"wanted {state}, got {got}")
 
     def get(self, inv):
         return self.api.get(f"/api/investigations/{inv}").json()
@@ -165,6 +202,7 @@ class Stack:
         self._llm.should_exit = True
         with psycopg.connect(ADMIN, autocommit=True) as c:
             c.execute(f"DROP DATABASE {self.db} WITH (FORCE)")
+            c.execute(f"DROP DATABASE {self.db}_rcm WITH (FORCE)")
 
 
 @pytest.fixture(scope="module")
@@ -210,6 +248,52 @@ async def test_call_becomes_a_verified_result(stack):
     kinds = [k for k, _ in stack.events(inv)]
     assert kinds[0] == "status" and kinds[-1] == "status"
     assert {"tool_call", "tool_result", "metric", "result"} <= set(kinds)
+
+
+async def test_claim_is_recovered_across_calls_and_a_crash(stack):
+    inv, token = stack.call("+14155550105")
+    async with connect(stack.relay) as ws:
+        await setup(ws, token, "CA10")
+        await say(ws, "It was denied, we never got the operative report.")
+    case = (await stack.finished(inv))["case_id"]
+    got = await stack.reaches(case, "awaiting_review")
+    assert got["review"] == {"action": "send_documents", "status": "open"}
+    hospital = f"/rcm/claims/{got['hospital_claim_id']}"
+    notes = stack.rcm.get(hospital).json()["notes"]
+    assert [n["result"]["next_action"] for n in notes] == ["send_documents"]
+    assert stack.api.post(f"/api/cases/{case}/calls").status_code == 409  # not approved yet
+
+    stack.crash_server()
+    assert stack.api.post(f"/api/cases/{case}/review", json={"approve": True}).status_code == 204
+    got = await stack.reaches(case, "follow_up_scheduled")
+    assert got["follow_up_at"]
+
+    inv, token = stack.call(case=case)
+    assert stack.api.post(f"/api/cases/{case}/calls").status_code == 409  # double click
+    async with connect(stack.relay) as ws:
+        await setup(ws, token, "CA11")
+        assert await say(ws, "Do you have notes from last time?") == "I have notes."
+    assert (await stack.finished(inv))["attempt"] == 2
+    await stack.reaches(case, "awaiting_review")
+
+    # Payment settles the case even while a decision is pending.
+    for _ in range(2):
+        assert stack.rcm.post(f"{hospital}/payment").status_code == 204
+    got = await stack.reaches(case, "resolved")
+    assert "$11840.00" in got["detail"]
+    assert len(stack.rcm.get(hospital).json()["notes"]) == 2
+    with psycopg.connect(stack.dsn) as c:
+        q = "SELECT phone_enc FROM recovery_cases WHERE id = %s"
+        assert c.execute(q, (case,)).fetchone() == (None,)
+        assert c.execute("SELECT count(*) FROM webhook_receipts").fetchone() == (1,)
+    assert stack.api.post(f"/api/cases/{case}/calls").status_code == 409
+
+
+def test_forged_payment_is_refused(stack):
+    body = {"event_id": "x", "claim": {"id": "y", "version": 9, "status": "paid"}}
+    for header in ({}, {"X-RCM-Signature": f"t={int(time.time())},v1=00"}):
+        assert stack.api.post("/hooks/rcm", json=body, headers=header).status_code == 403
+    assert stack.rcm.get("/integration/scenarios").status_code == 401
 
 
 async def test_dropped_socket_resumes_the_same_call(stack):

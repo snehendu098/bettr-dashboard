@@ -1,9 +1,12 @@
-.PHONY: db server payer agent client check test e2e
+.PHONY: db server rcm payer agent client check test e2e
 
 db:
-	docker compose up -d --wait postgres
+	docker compose up -d --wait
+	docker compose exec -T postgres createdb -U postgres rcm 2>/dev/null || true
 server:
 	cd server && set -a && . ../.env && go run ./cmd/bettr
+rcm:
+	cd server && set -a && . ../.env && go run ./cmd/rcm
 payer:
 	cd server && go run ./cmd/payer
 agent:
