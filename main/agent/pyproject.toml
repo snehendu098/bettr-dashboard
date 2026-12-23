@@ -1,0 +1,40 @@
+[project]
+name = "bettr-agent"
+version = "0.1.0"
+description = "Real-time voice agent for claim investigations"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.168.4",
+    "httpx>=0.29.0",
+    "openai>=3.76.1",
+    "pydantic-settings>=2.16.4",
+    "twilio>=9.14.1",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.26,<0.10"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/bettr_agent/prompts.py" = ["E501"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "psycopg[binary]>=3.3.10",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+    "websockets>=17.4",
+]
