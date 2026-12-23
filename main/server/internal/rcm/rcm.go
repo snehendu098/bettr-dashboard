@@ -167,7 +167,7 @@ func (s *Service) postPayment(w http.ResponseWriter, r *http.Request) {
 			if err != nil || c.Status == "paid" {
 				return err
 			}
-			c.Version, c.PaidCents, c.Status = c.Version+1, c.BilledCents, "paid"
+			c.Version, c.PaidCents, c.Status = c.Version+1, c.ExpectedCents, "paid"
 			if _, err := tx.Exec(r.Context(), `UPDATE claims SET version = $2, paid_cents = $3, status = $4 WHERE id = $1`,
 				id, c.Version, c.PaidCents, c.Status); err != nil {
 				return err

@@ -84,14 +84,16 @@ func Check(f Finding, transcript []Line) (Finding, string) {
 }
 
 // Decide picks the recovery step from recorded facts. No model is involved.
+// Unproven facts ask for a person but never choose the step.
 func Decide(fs []Finding, reviewRequested bool) (action string, review bool) {
 	has := map[string]bool{}
 	review = reviewRequested
 	for _, f := range fs {
-		has[f.Field] = true
 		if f.Certainty == Uncertain {
 			review = true
+			continue
 		}
+		has[f.Field] = true
 	}
 	switch {
 	case len(fs) == 0:

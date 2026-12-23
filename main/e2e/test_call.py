@@ -280,7 +280,7 @@ async def test_claim_is_recovered_across_calls_and_a_crash(stack):
     for _ in range(2):
         assert stack.rcm.post(f"{hospital}/payment").status_code == 204
     got = await stack.reaches(case, "resolved")
-    assert "$11840.00" in got["detail"]
+    assert "$9,870.00" in got["detail"]
     assert len(stack.rcm.get(hospital).json()["notes"]) == 2
     with psycopg.connect(stack.dsn) as c:
         q = "SELECT phone_enc FROM recovery_cases WHERE id = %s"

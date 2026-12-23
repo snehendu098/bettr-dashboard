@@ -49,7 +49,8 @@ func TestDecide(t *testing.T) {
 		{"documents beat appeal", []Finding{ok("denial_reason"), ok("required_document")}, false, "send_documents", true},
 		{"correction first", []Finding{ok("required_document"), ok("correction_needed")}, false, "submit_corrected_claim", true},
 		{"payment pending", []Finding{ok("payment_info")}, false, "await_payment", false},
-		{"uncertain needs review", []Finding{{"payment_info", "v", Uncertain, ""}}, false, "await_payment", true},
+		{"uncertain fact picks nothing", []Finding{{"denial_reason", "v", Uncertain, ""}}, false, "manual_review", true},
+		{"uncertain fact adds review", []Finding{ok("payment_info"), {"deadline", "v", Uncertain, ""}}, false, "await_payment", true},
 		{"agent asked for review", []Finding{ok("payment_info")}, true, "await_payment", true},
 		{"only a status", []Finding{ok("claim_status")}, false, "manual_review", true},
 	}

@@ -9,6 +9,7 @@ require (
 	github.com/twilio/twilio-go v1.34.1
 	go.temporal.io/api v1.64.4
 	go.temporal.io/sdk v1.53.0
+	golang.org/x/text v0.44.0
 )
 
 require (
@@ -33,7 +34,6 @@ require (
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.3.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261110000943-09e21b237f2c // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261110000943-09e21b237f2c // indirect

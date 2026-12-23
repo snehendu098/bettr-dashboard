@@ -27,24 +27,26 @@ type Hospital struct {
 // Claim is the billing system's view. Version rises with every change, so
 // receivers can ignore events that arrive late.
 type Claim struct {
-	ID          string          `json:"id,omitempty"`
-	Version     int64           `json:"version,omitempty"`
-	Hospital    Hospital        `json:"hospital"`
-	ScenarioID  string          `json:"scenario_id"`
-	Title       string          `json:"title"`
-	ClaimNumber string          `json:"claim_number"`
-	Payer       string          `json:"payer"`
-	Patient     string          `json:"patient"`
-	DOB         string          `json:"dob"`
-	MemberID    string          `json:"member_id"`
-	ServiceDate string          `json:"service_date"`
-	SubmittedOn string          `json:"submitted_on"`
-	Procedure   string          `json:"procedure"`
-	BilledCents int64           `json:"billed_cents"`
-	PaidCents   int64           `json:"paid_cents"`
-	Status      string          `json:"status"`
-	KnownIssue  string          `json:"known_issue"`
-	Documents   json.RawMessage `json:"documents"`
+	ID          string   `json:"id,omitempty"`
+	Version     int64    `json:"version,omitempty"`
+	Hospital    Hospital `json:"hospital"`
+	ScenarioID  string   `json:"scenario_id"`
+	Title       string   `json:"title"`
+	ClaimNumber string   `json:"claim_number"`
+	Payer       string   `json:"payer"`
+	Patient     string   `json:"patient"`
+	DOB         string   `json:"dob"`
+	MemberID    string   `json:"member_id"`
+	ServiceDate string   `json:"service_date"`
+	SubmittedOn string   `json:"submitted_on"`
+	Procedure   string   `json:"procedure"`
+	BilledCents int64    `json:"billed_cents"`
+	// ExpectedCents is the contract rate, usually below the billed amount.
+	ExpectedCents int64           `json:"expected_cents"`
+	PaidCents     int64           `json:"paid_cents"`
+	Status        string          `json:"status"`
+	KnownIssue    string          `json:"known_issue"`
+	Documents     json.RawMessage `json:"documents"`
 }
 
 // ClaimUpdated is the only event: the full claim after a change.

@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"bettr-dashboard/internal/calls"
 	"bettr-dashboard/internal/rcmapi"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 )
 
 // Activities may run more than once, so each is safe to repeat.
@@ -95,7 +96,8 @@ func (a *Activities) Payment(ctx context.Context, caseID string) (string, error)
 	if err != nil || status != "paid" {
 		return "", err
 	}
-	return fmt.Sprintf("The hospital's billing system posted the payment. Total paid: $%d.%02d.", paid/100, paid%100), nil
+	return message.NewPrinter(language.AmericanEnglish).
+		Sprintf("The hospital's billing system posted the payment. Total paid: $%.2f.", float64(paid)/100), nil
 }
 
 // ReserveFollowUp books a scheduled call. When the lines are full it fails,

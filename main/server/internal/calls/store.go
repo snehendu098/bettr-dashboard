@@ -384,6 +384,11 @@ func (s *Store) Sweep(ctx context.Context, maxCall, retention time.Duration) err
 			return err
 		}
 	}
+	// Judges are promised this, so it must not depend on the workflow.
+	if _, err := s.DB.Exec(ctx, `UPDATE recovery_cases SET phone_enc = NULL
+		WHERE is_demo AND phone_enc IS NOT NULL AND created_at < now() - interval '24 hours'`); err != nil {
+		return err
+	}
 	old := time.Now().Add(-retention)
 	if _, err := s.DB.Exec(ctx, `DELETE FROM claims WHERE is_demo AND created_at < $1`, old); err != nil {
 		return err
